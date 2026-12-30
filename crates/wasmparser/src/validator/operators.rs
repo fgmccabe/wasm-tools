@@ -26,8 +26,9 @@
 use crate::VisitSimdOperator;
 use crate::features::require_feature;
 use crate::{
-    AbstractHeapType, BlockType, BrTable, Catch, ContType, Error, FieldType, FrameKind, FrameStack,
-    FuncType, GlobalType, Handle, HeapType, Ieee32, Ieee64, MemArg, MemArgTarget, ModuleArity,
+    AbstractHeapType, BlockType, BrTable, Catch, ContType, Error, FiberType, FieldType, FrameKind,
+    FrameStack, FuncType, GlobalType, Handle, HeapType, Ieee32, Ieee64, MemArg, MemArgTarget,
+    ModuleArity,
     PackedIndex, RefType, Result, ResumeTable, StorageType, StructType, SubType, TableType,
     TryTable, UnpackedIndex, ValType, VisitOperator, WasmFeatures, WasmModuleResources,
     limits::MAX_WASM_FUNCTION_LOCALS,
@@ -1828,6 +1829,35 @@ where
         self.resources.sub_type_at_id(func_id).unwrap_func()
     }
 
+    fn fiber_type_at(&self, at: u32) -> Result<&FiberType> {
+        let sub_ty = self.sub_type_at(at)?;
+        if let CompositeInnerType::Fiber(fiber_ty) = &sub_ty.composite_type.inner {
+            if self.inner.shared && !sub_ty.composite_type.shared {
+                bail!(
+                    self.offset,
+                    "shared fibers cannot access unshared fibers",
+                );
+            }
+            Ok(fiber_ty)
+        } else {
+            bail!(self.offset, "non-fiber type {at}",)
+        }
+    }
+
+    /// The canonicalized reference type `(ref null? $type_index)`.
+    fn concrete_ref(&self, nullable: bool, type_index: u32) -> Result<RefType> {
+        let mut heap_ty = HeapType::Concrete(UnpackedIndex::Module(type_index));
+        self.resources.check_heap_type(&mut heap_ty, self.offset)?;
+        RefType::new(nullable, heap_ty).ok_or_else(|| {
+            format_err!(self.offset, "implementation limit: type index too large")
+        })
+    }
+
+    fn func_type_of_fiber_type(&self, fiber_ty: &FiberType) -> &'resources FuncType {
+        let func_id = fiber_ty.0.as_core_type_id().expect("valid core type id");
+        self.resources.sub_type_at_id(func_id).unwrap_func()
+    }
+
     fn tag_at(&self, at: u32) -> Result<&'resources FuncType> {
         self.resources
             .tag_at(at)
@@ -1913,6 +1943,27 @@ where
             Some(count) if data_index < count => Ok(()),
             Some(_) => bail!(self.offset, "unknown data segment {data_index}"),
         }
+    }
+
+    /// Checks that the label at `relative_depth` accepts the fiber's suspend
+    /// types `t2*`, which is what both `fiber.resume` and `fiber.resume_throw`
+    /// deliver on their suspend path.
+    fn check_fiber_branch(&mut self, relative_depth: u32, suspend_tys: &[ValType]) -> Result<()> {
+        let (ty, kind) = self.jump(relative_depth)?;
+        let label_tys = self.label_types(ty, kind)?;
+        if suspend_tys.len() != label_tys.len()
+            || suspend_tys
+                .iter()
+                .copied()
+                .zip(label_tys)
+                .any(|(a, b)| !self.resources.is_subtype(a, b))
+        {
+            bail!(
+                self.offset,
+                "type mismatch: fiber suspend types do not match label types"
+            )
+        }
+        Ok(())
     }
 
     fn check_resume_table(
@@ -2107,6 +2158,7 @@ macro_rules! validate_proposal {
     (desc gc) => ("gc");
     (desc legacy_exceptions) => ("legacy exceptions");
     (desc stack_switching) => ("stack switching");
+    (desc reified_fibers) => ("reified fibers");
     (desc wide_arithmetic) => ("wide arithmetic");
     (desc acquire_release_atomics) => ("acquire-release atomics");
     (desc custom_descriptors) => ("custom descriptors operations");
@@ -4633,6 +4685,136 @@ where
         }
         Ok(())
     }
+    fn visit_fiber_new(&mut self, fiber_type_index: u32, func_index: u32) -> Self::Output {
+        // The fiber type `$F` denotes a signature `[t1*] -> [t2*]`, where `t1*`
+        // are the resume parameters and `t2*` are both the suspend types and
+        // the return types (see `docs/reified-fibers-design.md` sec. 3.1 in
+        // the wasmtime tree for why the two are fused).
+        let fiber_ty = self.fiber_type_at(fiber_type_index)?;
+        let fiber_func = self.func_type_of_fiber_type(fiber_ty);
+
+        // The entry function must be `[(ref $F) tp* t1*] -> [t2*]`.
+        let entry = self.type_of_function(func_index)?;
+
+        if entry.params().is_empty() {
+            bail!(
+                self.offset,
+                "fiber function must take at least one argument (the fiber)"
+            );
+        }
+
+        let fiber_ref = ValType::Ref(self.concrete_ref(false, fiber_type_index)?);
+        if !self.resources.is_subtype(fiber_ref, entry.params()[0]) {
+            bail!(
+                self.offset,
+                "first argument of fiber function must be a fiber ref of the correct type"
+            );
+        }
+
+        if !self.is_func_subtype(
+            (&[], entry.results()),
+            (&[], fiber_func.results()),
+        ) {
+            bail!(
+                self.offset,
+                "fiber function return types must match fiber return types"
+            );
+        }
+
+        let resume_params = fiber_func.params();
+        let entry_params = entry.params();
+        if entry_params.len() < 1 + resume_params.len() {
+            bail!(
+                self.offset,
+                "fiber function must take at least fiber ref and resume arguments"
+            );
+        }
+
+        // The resume parameters are the *trailing* parameters of the entry
+        // function; everything between the fiber ref and them is the prefix
+        // `tp*` supplied at `fiber.new` time.
+        let prefix_len = entry_params.len() - resume_params.len();
+        if !self.is_func_subtype(
+            (&[], &entry_params[prefix_len..]),
+            (&[], resume_params),
+        ) {
+            bail!(
+                self.offset,
+                "fiber function resume parameter types must match fiber resume parameter types"
+            );
+        }
+
+        // Pop `tp*` (skipping the leading fiber ref, which `fiber.new` itself
+        // supplies) and push the new fiber reference.
+        for &ty in entry_params[1..prefix_len].iter().rev() {
+            self.pop_operand(Some(ty))?;
+        }
+        self.push_concrete_ref(false, fiber_type_index)?;
+        Ok(())
+    }
+
+    fn visit_fiber_resume(&mut self, fiber_type_index: u32, relative_depth: u32) -> Self::Output {
+        // [(ref null $F) t1*] -> [t2*], with the suspend path branching to
+        // `relative_depth` carrying `t2*`.
+        let fiber_ty = self.fiber_type_at(fiber_type_index)?;
+        let fiber_func = self.func_type_of_fiber_type(fiber_ty);
+
+        self.check_fiber_branch(relative_depth, fiber_func.results())?;
+
+        // The fiber reference sits *below* the resume arguments (V8's operand
+        // order; see design sec. 3.2).
+        for &ty in fiber_func.params().iter().rev() {
+            self.pop_operand(Some(ty))?;
+        }
+        self.pop_concrete_ref(true, fiber_type_index)?;
+
+        // The fall-through is the return path and carries `t2*` as well.
+        for &ty in fiber_func.results() {
+            self.push_operand(ty)?;
+        }
+        Ok(())
+    }
+
+    fn visit_fiber_suspend(&mut self, fiber_type_index: u32) -> Self::Output {
+        // [t2* (ref null $F)] -> [t1*]. Note the asymmetry with `fiber.resume`:
+        // here the fiber reference is on *top*, which both sources agree on.
+        let fiber_ty = self.fiber_type_at(fiber_type_index)?;
+        let fiber_func = self.func_type_of_fiber_type(fiber_ty);
+
+        self.pop_concrete_ref(true, fiber_type_index)?;
+        for &ty in fiber_func.results().iter().rev() {
+            self.pop_operand(Some(ty))?;
+        }
+        for &ty in fiber_func.params() {
+            self.push_operand(ty)?;
+        }
+        Ok(())
+    }
+
+    fn visit_fiber_resume_throw(
+        &mut self,
+        fiber_type_index: u32,
+        tag_index: u32,
+        relative_depth: u32,
+    ) -> Self::Output {
+        // [(ref null $F) te*] -> [t2*] where `te*` are the tag's parameters.
+        let fiber_ty = self.fiber_type_at(fiber_type_index)?;
+        let fiber_func = self.func_type_of_fiber_type(fiber_ty);
+        let tag_ty = self.exception_tag_at(tag_index)?;
+
+        self.check_fiber_branch(relative_depth, fiber_func.results())?;
+
+        for &ty in tag_ty.params().iter().rev() {
+            self.pop_operand(Some(ty))?;
+        }
+        self.pop_concrete_ref(true, fiber_type_index)?;
+
+        for &ty in fiber_func.results() {
+            self.push_operand(ty)?;
+        }
+        Ok(())
+    }
+
     fn visit_i64_add128(&mut self) -> Result<()> {
         self.check_binop128()
     }
@@ -4871,6 +5053,10 @@ where
 
     fn func_type_of_cont_type(&self, c: &ContType) -> Option<&FuncType> {
         Some(self.0.func_type_of_cont_type(c))
+    }
+
+    fn func_type_of_fiber_type(&self, f: &FiberType) -> Option<&FuncType> {
+        Some(self.0.func_type_of_fiber_type(f))
     }
 
     fn sub_type_of_ref_type(&self, rt: &RefType) -> Option<&SubType> {

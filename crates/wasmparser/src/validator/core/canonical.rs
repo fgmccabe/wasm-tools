@@ -412,6 +412,28 @@ pub(crate) trait InternRecGroup {
                     _ => bail!(offset, "non-function type {}", id.index()),
                 }
             }
+            CompositeInnerType::Fiber(t) => {
+                require_feature::reified_fibers(
+                    features,
+                    "cannot define fiber types when reified fibers is disabled",
+                    offset,
+                )?;
+                require_feature::gc_types(
+                    features,
+                    "cannot define fiber types when gc types are disabled",
+                    offset,
+                )?;
+                // V8's decoder: "fiber type must refer to a signature index".
+                let id = t.0.as_core_type_id().unwrap();
+                match types[id].composite_type.inner {
+                    CompositeInnerType::Func(_) => (),
+                    _ => bail!(
+                        offset,
+                        "fiber type must refer to a signature index, found non-function type {}",
+                        id.index()
+                    ),
+                }
+            }
         }
         Ok(())
     }

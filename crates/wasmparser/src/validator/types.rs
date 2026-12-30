@@ -146,6 +146,7 @@ impl TypeData for SubType {
             CompositeInnerType::Array(_) => 2,
             CompositeInnerType::Struct(ty) => 1 + 2 * ty.fields.len() as u32,
             CompositeInnerType::Cont(_) => 1,
+            CompositeInnerType::Fiber(_) => 1,
         };
         TypeInfo::core(size)
     }
@@ -1185,9 +1186,12 @@ impl TypeList {
                     Array => matches!(a_ty.inner, CT::Array(_)),
                     Func => matches!(a_ty.inner, CT::Func(_)),
                     Cont => matches!(a_ty.inner, CT::Cont(_)),
+                    Fiber => matches!(a_ty.inner, CT::Fiber(_)),
                     // Nothing else matches. (Avoid full wildcard matches so
                     // that adding/modifying variants is easier in the future.)
-                    Extern | Exn | I31 | None | NoFunc | NoExtern | NoExn | NoCont => false,
+                    Extern | Exn | I31 | None | NoFunc | NoExtern | NoExn | NoCont | NoFiber => {
+                        false
+                    }
                 }
             }
 
@@ -1201,10 +1205,11 @@ impl TypeList {
                     None => matches!(b_ty.inner, CT::Array(_) | CT::Struct(_)),
                     NoFunc => matches!(b_ty.inner, CT::Func(_)),
                     NoCont => matches!(b_ty.inner, CT::Cont(_)),
+                    NoFiber => matches!(b_ty.inner, CT::Fiber(_)),
                     // Nothing else matches. (Avoid full wildcard matches so
                     // that adding/modifying variants is easier in the future.)
-                    Cont | Func | Extern | Exn | Any | Eq | Array | I31 | Struct | NoExtern
-                    | NoExn => false,
+                    Cont | Fiber | Func | Extern | Exn | Any | Eq | Array | I31 | Struct
+                    | NoExtern | NoExn => false,
                 }
             }
 
@@ -1271,6 +1276,7 @@ impl TypeList {
                         HeapType::Abstract { shared, ty: Any }
                     }
                     CompositeInnerType::Cont(_) => HeapType::Abstract { shared, ty: Cont },
+                    CompositeInnerType::Fiber(_) => HeapType::Abstract { shared, ty: Fiber },
                 }
             }
             HeapType::Abstract { shared, ty } => {
@@ -1280,6 +1286,7 @@ impl TypeList {
                     Any | Eq | Struct | Array | I31 | None => Any,
                     Exn | NoExn => Exn,
                     Cont | NoCont => Cont,
+                    Fiber | NoFiber => Fiber,
                 };
                 HeapType::Abstract { shared, ty }
             }

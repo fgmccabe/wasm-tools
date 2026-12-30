@@ -2811,7 +2811,8 @@ impl ComponentState {
                                 CompositeInnerType::Func(_) => {}
                                 CompositeInnerType::Array(_)
                                 | CompositeInnerType::Struct(_)
-                                | CompositeInnerType::Cont(_) => {
+                                | CompositeInnerType::Cont(_)
+                                | CompositeInnerType::Fiber(_) => {
                                     return Err(Error::new(
                                         "canonical option `core type` must reference a core function \
                                      type",

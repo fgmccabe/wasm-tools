@@ -906,7 +906,8 @@ impl Module {
                     Extern => {
                         add_abstract(&mut choices, &[NoExtern]);
                     }
-                    Exn | NoExn | None | NoExtern | NoFunc | Cont | NoCont => {}
+                    // wasm-smith does not generate fiber types.
+                    Exn | NoExn | None | NoExtern | NoFunc | Cont | NoCont | Fiber | NoFiber => {}
                 }
             }
             HT::Concrete(idx) => {
@@ -1048,7 +1049,11 @@ impl Module {
                     NoCont => {
                         add_abstract(&mut choices, &[Cont]);
                     }
-                    Exn | Any | Func | Extern | Cont => {}
+                    NoFiber => {
+                        add_abstract(&mut choices, &[Fiber]);
+                    }
+                    // wasm-smith does not generate fiber types.
+                    Exn | Any | Func | Extern | Cont | Fiber => {}
                 }
             }
             HT::Concrete(mut idx) => {
@@ -4005,6 +4010,9 @@ impl TryFrom<wasmparser::CompositeType> for CompositeType {
             }
             wasmparser::CompositeInnerType::Cont(_) => {
                 panic!("continuation type is not supported by wasm-smith currently.")
+            }
+            wasmparser::CompositeInnerType::Fiber(_) => {
+                panic!("fiber type is not supported by wasm-smith currently.")
             }
         };
 

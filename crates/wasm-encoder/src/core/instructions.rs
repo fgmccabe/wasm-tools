@@ -4618,6 +4618,45 @@ impl<'a> InstructionSink<'a> {
         self
     }
 
+    // Reified fibers
+
+    /// Encode [`Instruction::FiberNew`].
+    pub fn fiber_new(&mut self, fiber_type_index: u32, function_index: u32) -> &mut Self {
+        self.sink.push(0xE7);
+        fiber_type_index.encode(self.sink);
+        function_index.encode(self.sink);
+        self
+    }
+
+    /// Encode [`Instruction::FiberResume`].
+    pub fn fiber_resume(&mut self, fiber_type_index: u32, relative_depth: u32) -> &mut Self {
+        self.sink.push(0xE8);
+        fiber_type_index.encode(self.sink);
+        relative_depth.encode(self.sink);
+        self
+    }
+
+    /// Encode [`Instruction::FiberSuspend`].
+    pub fn fiber_suspend(&mut self, fiber_type_index: u32) -> &mut Self {
+        self.sink.push(0xE9);
+        fiber_type_index.encode(self.sink);
+        self
+    }
+
+    /// Encode [`Instruction::FiberResumeThrow`].
+    pub fn fiber_resume_throw(
+        &mut self,
+        fiber_type_index: u32,
+        tag_index: u32,
+        relative_depth: u32,
+    ) -> &mut Self {
+        self.sink.push(0xEA);
+        fiber_type_index.encode(self.sink);
+        tag_index.encode(self.sink);
+        relative_depth.encode(self.sink);
+        self
+    }
+
     // Wide Arithmetic
 
     /// Encode [`Instruction::I64Add128`].

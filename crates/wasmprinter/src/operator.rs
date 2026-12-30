@@ -346,6 +346,10 @@ impl<'printer, 'state, 'a, 'b> PrintOperator<'printer, 'state, 'a, 'b> {
         self.printer.print_idx(&self.state.core.type_names, idx)
     }
 
+    fn fiber_type_index(&mut self, idx: u32) -> Result<()> {
+        self.cont_type_index(idx)
+    }
+
     fn argument_index(&mut self, idx: u32) -> Result<()> {
         self.cont_type_index(idx)
     }
@@ -1435,6 +1439,10 @@ macro_rules! define_visit {
     (name ResumeThrow) => ("resume_throw");
     (name ResumeThrowRef) => ("resume_throw_ref");
     (name Switch) => ("switch");
+    (name FiberNew) => ("fiber.new");
+    (name FiberResume) => ("fiber.resume");
+    (name FiberSuspend) => ("fiber.suspend");
+    (name FiberResumeThrow) => ("fiber.resume_throw");
     (name I64Add128) => ("i64.add128");
     (name I64Sub128) => ("i64.sub128");
     (name I64MulWideS) => ("i64.mul_wide_s");
@@ -1640,6 +1648,15 @@ impl ModuleArity for PrintOperatorFolded<'_, '_, '_, '_> {
 
     fn sub_type_at(&self, type_idx: u32) -> Option<&SubType> {
         self.state.core.types.get(type_idx as usize)?.as_ref()
+    }
+
+    fn func_type_of_fiber_type(&self, f: &wasmparser::FiberType) -> Option<&FuncType> {
+        let st = self.sub_type_at(f.0.unpack().as_module_index()?)?;
+        if let CompositeInnerType::Func(ft) = &st.composite_type.inner {
+            Some(ft)
+        } else {
+            None
+        }
     }
 
     fn func_type_of_cont_type(&self, c: &ContType) -> Option<&FuncType> {

@@ -1360,6 +1360,15 @@ instructions! {
         #[custom_encode]
         switch(Switch<'a>) : "switch",
 
+        // Reified fibers
+        #[custom_encode]
+        fiber_new(FiberNew<'a>) : "fiber.new",
+        #[custom_encode]
+        fiber_resume(FiberResume<'a>) : "fiber.resume",
+        fiber_suspend(Index<'a>) : "fiber.suspend",
+        #[custom_encode]
+        fiber_resume_throw(Box<FiberResumeThrow<'a>>) : "fiber.resume_throw",
+
         // Wide arithmetic proposal
         i64_add128 : "i64.add128",
         i64_sub128 : "i64.sub128",
@@ -1439,6 +1448,59 @@ impl<'a> Parse<'a> for ContBind<'a> {
         Ok(ContBind {
             argument_index: parser.parse()?,
             result_index: parser.parse()?,
+        })
+    }
+}
+
+/// Extra information associated with the `fiber.new` instruction
+#[derive(Debug, Clone)]
+#[allow(missing_docs)]
+pub struct FiberNew<'a> {
+    pub fiber_type_index: Index<'a>,
+    pub function_index: Index<'a>,
+}
+
+impl<'a> Parse<'a> for FiberNew<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        Ok(FiberNew {
+            fiber_type_index: parser.parse()?,
+            function_index: parser.parse()?,
+        })
+    }
+}
+
+/// Extra information associated with the `fiber.resume` instruction
+#[derive(Debug, Clone)]
+#[allow(missing_docs)]
+pub struct FiberResume<'a> {
+    pub fiber_type_index: Index<'a>,
+    pub label: Index<'a>,
+}
+
+impl<'a> Parse<'a> for FiberResume<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        Ok(FiberResume {
+            fiber_type_index: parser.parse()?,
+            label: parser.parse()?,
+        })
+    }
+}
+
+/// Extra information associated with the `fiber.resume_throw` instruction
+#[derive(Debug, Clone)]
+#[allow(missing_docs)]
+pub struct FiberResumeThrow<'a> {
+    pub fiber_type_index: Index<'a>,
+    pub tag_index: Index<'a>,
+    pub label: Index<'a>,
+}
+
+impl<'a> Parse<'a> for FiberResumeThrow<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        Ok(FiberResumeThrow {
+            fiber_type_index: parser.parse()?,
+            tag_index: parser.parse()?,
+            label: parser.parse()?,
         })
     }
 }

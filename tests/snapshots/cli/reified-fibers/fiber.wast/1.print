@@ -1,0 +1,11 @@
+(module
+  (type $sig (;0;) (func))
+  (type $F (;1;) (fiber $sig))
+  (type (;2;) (func (param (ref null $F))))
+  (export "null" (func 1))
+  (func (;0;) (type 2) (param $f (ref null $F)))
+  (func (;1;) (type $sig)
+    ref.null nofiber
+    call 0
+  )
+)

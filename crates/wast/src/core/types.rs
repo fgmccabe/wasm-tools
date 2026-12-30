@@ -30,6 +30,7 @@ const REFTYPE_SHORTHANDS: &[(&str, RefType<'static>)] = &[
     ("externref", RefType::r#extern()),
     ("exnref", RefType::exn()),
     ("contref", RefType::cont()),
+    ("fiberref", RefType::fiber()),
     ("anyref", RefType::any()),
     ("eqref", RefType::eq()),
     ("structref", RefType::r#struct()),
@@ -39,6 +40,7 @@ const REFTYPE_SHORTHANDS: &[(&str, RefType<'static>)] = &[
     ("nullexternref", RefType::nullexternref()),
     ("nullexnref", RefType::nullexnref()),
     ("nullcontref", RefType::nullcontref()),
+    ("nullfiberref", RefType::nullfiberref()),
     ("nullref", RefType::nullref()),
 ];
 
@@ -194,6 +196,10 @@ pub enum AbstractHeapType {
     NoExn,
     /// The bottom type of the contref hierarchy. Part of the stack switching proposal.
     NoCont,
+    /// The top type of the fiber hierarchy. Part of the reified-fibers extension.
+    Fiber,
+    /// The bottom type of the fiber hierarchy. Part of the reified-fibers extension.
+    NoFiber,
 }
 
 impl<'a> Parse<'a> for AbstractHeapType {
@@ -238,6 +244,12 @@ impl<'a> Parse<'a> for AbstractHeapType {
         } else if l.peek::<kw::nocont>()? {
             parser.parse::<kw::nocont>()?;
             Ok(AbstractHeapType::NoCont)
+        } else if l.peek::<kw::fiber>()? {
+            parser.parse::<kw::fiber>()?;
+            Ok(AbstractHeapType::Fiber)
+        } else if l.peek::<kw::nofiber>()? {
+            parser.parse::<kw::nofiber>()?;
+            Ok(AbstractHeapType::NoFiber)
         } else if l.peek::<kw::none>()? {
             parser.parse::<kw::none>()?;
             Ok(AbstractHeapType::None)
@@ -262,6 +274,8 @@ impl Peek for AbstractHeapType {
             || kw::noextern::peek(cursor)?
             || kw::noexn::peek(cursor)?
             || kw::nocont::peek(cursor)?
+            || kw::fiber::peek(cursor)?
+            || kw::nofiber::peek(cursor)?
             || kw::none::peek(cursor)?)
     }
     fn display() -> &'static str {
@@ -428,6 +442,28 @@ impl<'a> RefType<'a> {
             heap: HeapType::Abstract {
                 shared: false,
                 ty: AbstractHeapType::NoCont,
+            },
+        }
+    }
+
+    /// A `fiberref` as an abbreviation for `(ref null fiber)`.
+    pub const fn fiber() -> Self {
+        RefType {
+            nullable: true,
+            heap: HeapType::Abstract {
+                shared: false,
+                ty: AbstractHeapType::Fiber,
+            },
+        }
+    }
+
+    /// A `nullfiberref` as an abbreviation for `(ref null nofiber)`.
+    pub const fn nullfiberref() -> Self {
+        RefType {
+            nullable: true,
+            heap: HeapType::Abstract {
+                shared: false,
+                ty: AbstractHeapType::NoFiber,
             },
         }
     }
@@ -907,6 +943,16 @@ impl<'a> Parse<'a> for ContType<'a> {
     }
 }
 
+/// A fiber type.
+#[derive(Clone, Debug)]
+pub struct FiberType<'a>(pub Index<'a>);
+
+impl<'a> Parse<'a> for FiberType<'a> {
+    fn parse(parser: Parser<'a>) -> Result<Self> {
+        Ok(FiberType(parser.parse()?))
+    }
+}
+
 /// The type of an exported item from a module or instance.
 #[derive(Debug, Clone)]
 pub struct ExportType<'a> {
@@ -938,6 +984,8 @@ pub enum InnerTypeKind<'a> {
     Array(ArrayType<'a>),
     /// A continuation type definition.
     Cont(ContType<'a>),
+    /// A fiber type definition.
+    Fiber(FiberType<'a>),
 }
 
 impl<'a> Parse<'a> for InnerTypeKind<'a> {
@@ -955,6 +1003,9 @@ impl<'a> Parse<'a> for InnerTypeKind<'a> {
         } else if l.peek::<kw::cont>()? {
             parser.parse::<kw::cont>()?;
             Ok(InnerTypeKind::Cont(parser.parse()?))
+        } else if l.peek::<kw::fiber>()? {
+            parser.parse::<kw::fiber>()?;
+            Ok(InnerTypeKind::Fiber(parser.parse()?))
         } else {
             Err(l.error())
         }

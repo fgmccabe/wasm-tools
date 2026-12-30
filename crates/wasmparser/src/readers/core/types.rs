@@ -516,6 +516,13 @@ impl SubType {
         self.composite_type.unwrap_cont()
     }
 
+    /// Unwrap a `FiberType` or panic.
+    ///
+    /// Does not check finality or whether there is a supertype.
+    pub fn unwrap_fiber(&self) -> &FiberType {
+        self.composite_type.unwrap_fiber()
+    }
+
     /// Maps any `UnpackedIndex` via the specified closure.
     #[cfg(feature = "validate")]
     pub(crate) fn remap_indices(
@@ -551,6 +558,9 @@ impl SubType {
             CompositeInnerType::Cont(ty) => {
                 ty.remap_indices(f)?;
             }
+            CompositeInnerType::Fiber(ty) => {
+                ty.remap_indices(f)?;
+            }
         }
         Ok(())
     }
@@ -567,6 +577,11 @@ pub enum CompositeInnerType {
     Struct(StructType),
     /// The type is for a continuation.
     Cont(ContType),
+    /// The type is for a fiber.
+    ///
+    /// Introduced in the reified-fibers extension of the stack-switching
+    /// proposal.
+    Fiber(FiberType),
 }
 
 impl fmt::Display for CompositeInnerType {
@@ -576,6 +591,7 @@ impl fmt::Display for CompositeInnerType {
             CompositeInnerType::Array(ty) => write!(f, "{ty}"),
             CompositeInnerType::Struct(ty) => write!(f, "{ty}"),
             CompositeInnerType::Cont(ty) => write!(f, "{ty}"),
+            CompositeInnerType::Fiber(ty) => write!(f, "{ty}"),
         }
     }
 }
@@ -637,6 +653,14 @@ impl CompositeType {
         match &self.inner {
             CompositeInnerType::Cont(c) => c,
             _ => panic!("not a cont"),
+        }
+    }
+
+    /// Unwrap a `FiberType` or panic.
+    pub fn unwrap_fiber(&self) -> &FiberType {
+        match &self.inner {
+            CompositeInnerType::Fiber(c) => c,
+            _ => panic!("not a fiber"),
         }
     }
 }
@@ -863,6 +887,32 @@ impl ContType {
     }
 }
 
+/// Represents a type of a fiber in a WebAssembly module.
+///
+/// The wrapped index must refer to a function type `[t1*] -> [t2*]`, where
+/// `t1*` are the fiber's resume parameters and `t2*` are both its suspend
+/// types and its return types.
+#[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct FiberType(pub PackedIndex);
+
+impl fmt::Display for FiberType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "(fiber {})", self.0)
+    }
+}
+
+impl FiberType {
+    /// Maps any `UnpackedIndex` via the specified closure.
+    #[cfg(feature = "validate")]
+    pub(crate) fn remap_indices(
+        &mut self,
+        map: &mut dyn FnMut(&mut PackedIndex) -> Result<()>,
+    ) -> Result<()> {
+        map(&mut self.0)?;
+        Ok(())
+    }
+}
+
 /// Represents the types of values in a WebAssembly module.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ValType {
@@ -1016,6 +1066,9 @@ impl ValType {
 //   0111 = cont
 //   0110 = nocont
 //
+//   1011 = fiber
+//   1010 = nofiber
+//
 //   0001 = exn
 //
 //   0000 = none
@@ -1107,6 +1160,8 @@ impl RefType {
     const NONE_ABSTYPE: u32 = 0b0000 << 17;
     const CONT_ABSTYPE: u32 = 0b0111 << 17;
     const NOCONT_ABSTYPE: u32 = 0b0110 << 17;
+    const FIBER_ABSTYPE: u32 = 0b1011 << 17;
+    const NOFIBER_ABSTYPE: u32 = 0b1010 << 17;
 
     // The `index` is valid only when `concrete == 1`.
     const INDEX_MASK: u32 = (1 << 22) - 1;
@@ -1204,6 +1259,12 @@ impl RefType {
     /// A non-nullable reference to a nocont object aka `(ref nocont)`.
     pub const NOCONT: Self = RefType::from_u32(Self::NOCONT_ABSTYPE);
 
+    /// A non-nullable reference to a fiber object aka `(ref fiber)`.
+    pub const FIBER: Self = RefType::from_u32(Self::FIBER_ABSTYPE);
+
+    /// A non-nullable reference to a nofiber object aka `(ref nofiber)`.
+    pub const NOFIBER: Self = RefType::from_u32(Self::NOFIBER_ABSTYPE);
+
     const fn can_represent_type_index(index: u32) -> bool {
         index & Self::INDEX_MASK == index
     }
@@ -1236,6 +1297,8 @@ impl RefType {
                         | Self::NOEXN_ABSTYPE
                         | Self::CONT_ABSTYPE
                         | Self::NOCONT_ABSTYPE
+                        | Self::FIBER_ABSTYPE
+                        | Self::NOFIBER_ABSTYPE
                 )
         );
 
@@ -1289,6 +1352,8 @@ impl RefType {
                     NoExn => Some(Self::from_u32(base32 | Self::NOEXN_ABSTYPE)),
                     Cont => Some(Self::from_u32(base32 | Self::CONT_ABSTYPE)),
                     NoCont => Some(Self::from_u32(base32 | Self::NOCONT_ABSTYPE)),
+                    Fiber => Some(Self::from_u32(base32 | Self::FIBER_ABSTYPE)),
+                    NoFiber => Some(Self::from_u32(base32 | Self::NOFIBER_ABSTYPE)),
                 }
             }
         }
@@ -1421,6 +1486,8 @@ impl RefType {
                 Self::NOEXN_ABSTYPE => NoExn,
                 Self::CONT_ABSTYPE => Cont,
                 Self::NOCONT_ABSTYPE => NoCont,
+                Self::FIBER_ABSTYPE => Fiber,
+                Self::NOFIBER_ABSTYPE => NoFiber,
                 _ => unreachable!(),
             };
             HeapType::Abstract { shared, ty }
@@ -1451,6 +1518,8 @@ impl RefType {
                     (true, true, NoExn) => "(shared nullexnref)",
                     (true, true, Cont) => "(shared contref)",
                     (true, true, NoCont) => "(shared nullcontref)",
+                    (true, true, Fiber) => "(shared fiberref)",
+                    (true, true, NoFiber) => "(shared nullfiberref)",
                     // Unshared but nullable.
                     (false, true, Func) => "funcref",
                     (false, true, Extern) => "externref",
@@ -1466,6 +1535,8 @@ impl RefType {
                     (false, true, NoExn) => "nullexnref",
                     (false, true, Cont) => "contref",
                     (false, true, NoCont) => "nullcontref",
+                    (false, true, Fiber) => "fiberref",
+                    (false, true, NoFiber) => "nullfiberref",
                     // Shared but not nullable.
                     (true, false, Func) => "(ref (shared func))",
                     (true, false, Extern) => "(ref (shared extern))",
@@ -1481,6 +1552,8 @@ impl RefType {
                     (true, false, NoExn) => "(ref (shared noexn))",
                     (true, false, Cont) => "(ref (shared cont))",
                     (true, false, NoCont) => "(ref (shared nocont))",
+                    (true, false, Fiber) => "(ref (shared fiber))",
+                    (true, false, NoFiber) => "(ref (shared nofiber))",
                     // Neither shared nor nullable.
                     (false, false, Func) => "(ref func)",
                     (false, false, Extern) => "(ref extern)",
@@ -1496,6 +1569,8 @@ impl RefType {
                     (false, false, NoExn) => "(ref noexn)",
                     (false, false, Cont) => "(ref cont)",
                     (false, false, NoCont) => "(ref nocont)",
+                    (false, false, Fiber) => "(ref fiber)",
+                    (false, false, NoFiber) => "(ref nofiber)",
                 }
             }
             HeapType::Concrete(_) => {
@@ -1647,6 +1722,20 @@ pub enum AbstractHeapType {
     ///
     /// Introduced in the stack-switching proposal.
     NoCont,
+
+    /// The abstract `fiber` heap type.
+    ///
+    /// Introduced in the reified-fibers extension of the stack-switching
+    /// proposal.
+    Fiber,
+
+    /// The abstract `nofiber` heap type.
+    ///
+    /// The common subtype (a.k.a. bottom) of all fiber types.
+    ///
+    /// Introduced in the reified-fibers extension of the stack-switching
+    /// proposal.
+    NoFiber,
 }
 
 impl AbstractHeapType {
@@ -1672,6 +1761,9 @@ impl AbstractHeapType {
             (_, Cont) => "cont",
             (true, NoCont) => "nullcont",
             (false, NoCont) => "nocont",
+            (_, Fiber) => "fiber",
+            (true, NoFiber) => "nullfiber",
+            (false, NoFiber) => "nofiber",
         }
     }
 
@@ -1688,12 +1780,13 @@ impl AbstractHeapType {
             (None, I31 | Array | Struct) => true,
             (NoExn, Exn) => true,
             (NoCont, Cont) => true,
+            (NoFiber, Fiber) => true,
             // Nothing else matches. (Avoid full wildcard matches so
             // that adding/modifying variants is easier in the
             // future.)
             (
                 Func | Extern | Exn | Any | Eq | Array | I31 | Struct | Cont | None | NoFunc
-                | NoExtern | NoExn | NoCont,
+                | NoExtern | NoExn | NoCont | Fiber | NoFiber,
                 _,
             ) => false,
         }
@@ -1762,6 +1855,9 @@ impl<'a> FromReader<'a> for ValType {
         // | 0x5f    | -33     | struct $t    | gc proposal, prefix byte     |
         // | 0x5e    | -34     | array $t     | gc proposal, prefix byte     |
         // | 0x5d    | -35     | cont $t      | stack switching proposal     |
+        // | 0x59    | -39     | fiberref     | reified fibers               |
+        // | 0x58    | -40     | nofiber      | reified fibers               |
+        // | 0x57    | -41     | fiber $t     | reified fibers               |
         // | 0x50    | -48     | sub $t       | gc proposal, prefix byte     |
         // | 0x4F    | -49     | sub final $t | gc proposal, prefix byte     |
         // | 0x4E    | -50     | rec $t       | gc proposal, prefix byte     |
@@ -1915,6 +2011,8 @@ impl<'a> FromReader<'a> for AbstractHeapType {
             0x74 => Ok(NoExn),
             0x68 => Ok(Cont),
             0x75 => Ok(NoCont),
+            0x59 => Ok(Fiber),
+            0x58 => Ok(NoFiber),
             _ => {
                 return Err(Error::invalid_heap_type(
                     "invalid abstract heap type",
@@ -2080,6 +2178,9 @@ impl<'a> TypeSectionReader<'a> {
                 CompositeInnerType::Cont(_) => {
                     bail!(offset, "stack switching proposal not supported");
                 }
+                CompositeInnerType::Fiber(_) => {
+                    bail!(offset, "reified fibers not supported");
+                }
             }
         })
     }
@@ -2126,6 +2227,7 @@ fn read_composite_type(opcode: u8, reader: &mut BinaryReader) -> Result<Composit
         0x5e => CompositeInnerType::Array(reader.read()?),
         0x5f => CompositeInnerType::Struct(reader.read()?),
         0x5d => CompositeInnerType::Cont(reader.read()?),
+        0x57 => CompositeInnerType::Fiber(reader.read()?),
         x => return reader.invalid_leading_byte(x, "type"),
     };
     Ok(CompositeType {
@@ -2264,5 +2366,23 @@ impl<'a> FromReader<'a> for ContType {
             )
         })?;
         Ok(ContType(idx))
+    }
+}
+
+impl<'a> FromReader<'a> for FiberType {
+    fn from_reader(reader: &mut BinaryReader<'a>) -> Result<Self> {
+        let idx = match u32::try_from(reader.read_var_s33()?) {
+            Ok(idx) => idx,
+            Err(_) => {
+                bail!(reader.original_position(), "invalid fiber type");
+            }
+        };
+        let idx = PackedIndex::from_module_index(idx).ok_or_else(|| {
+            Error::new(
+                "type index greater than implementation limits",
+                reader.original_position(),
+            )
+        })?;
+        Ok(FiberType(idx))
     }
 }

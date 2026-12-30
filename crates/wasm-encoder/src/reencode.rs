@@ -149,6 +149,13 @@ pub trait Reencode {
         utils::cont_type(self, cont_ty)
     }
 
+    fn fiber_type(
+        &mut self,
+        fiber_ty: wasmparser::FiberType,
+    ) -> Result<crate::FiberType, Error<Self::Error>> {
+        utils::fiber_type(self, fiber_ty)
+    }
+
     fn global_type(
         &mut self,
         global_ty: wasmparser::GlobalType,
@@ -1126,6 +1133,8 @@ pub mod utils {
             NoExn => crate::AbstractHeapType::NoExn,
             Cont => crate::AbstractHeapType::Cont,
             NoCont => crate::AbstractHeapType::NoCont,
+            Fiber => crate::AbstractHeapType::Fiber,
+            NoFiber => crate::AbstractHeapType::NoFiber,
         }
     }
 
@@ -1192,6 +1201,9 @@ pub mod utils {
             }
             wasmparser::CompositeInnerType::Cont(c) => {
                 crate::CompositeInnerType::Cont(reencoder.cont_type(c)?)
+            }
+            wasmparser::CompositeInnerType::Fiber(f) => {
+                crate::CompositeInnerType::Fiber(reencoder.fiber_type(f)?)
             }
         };
         Ok(crate::CompositeType {
@@ -1269,6 +1281,15 @@ pub mod utils {
     ) -> Result<crate::ContType, Error<T::Error>> {
         Ok(crate::ContType(
             reencoder.type_index_unpacked(cont_ty.0.unpack())?,
+        ))
+    }
+
+    pub fn fiber_type<T: ?Sized + Reencode>(
+        reencoder: &mut T,
+        fiber_ty: wasmparser::FiberType,
+    ) -> Result<crate::FiberType, Error<T::Error>> {
+        Ok(crate::FiberType(
+            reencoder.type_index_unpacked(fiber_ty.0.unpack())?,
         ))
     }
 
@@ -1765,6 +1786,7 @@ pub mod utils {
             (map $arg:ident argument_index) => (reencoder.type_index($arg)?);
             (map $arg:ident result_index) => (reencoder.type_index($arg)?);
             (map $arg:ident cont_type_index) => (reencoder.type_index($arg)?);
+            (map $arg:ident fiber_type_index) => (reencoder.type_index($arg)?);
             (map $arg:ident resume_table) => ((
                 $arg.handlers.into_iter()
                     .map(|h| reencoder.handle(h))

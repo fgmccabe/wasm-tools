@@ -39,6 +39,8 @@ pub enum CompositeInnerType {
     Struct(StructType),
     /// The type is for a continuation.
     Cont(ContType),
+    /// The type is for a fiber.
+    Fiber(FiberType),
 }
 
 /// Represents a type of a function in a WebAssembly module.
@@ -99,6 +101,12 @@ impl StorageType {
 /// Represents a type of a continuation in a WebAssembly module.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 pub struct ContType(pub u32);
+
+/// Represents a type of a fiber in a WebAssembly module.
+///
+/// The index must refer to a function type `[t1*] -> [t2*]`.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub struct FiberType(pub u32);
 
 /// The type of a core WebAssembly value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
@@ -476,6 +484,12 @@ pub enum AbstractHeapType {
 
     /// The abstract `nocont` heap type.
     NoCont,
+
+    /// The abstract `fiber` heap type.
+    Fiber,
+
+    /// The abstract `nofiber` heap type.
+    NoFiber,
 }
 
 impl Encode for AbstractHeapType {
@@ -496,6 +510,8 @@ impl Encode for AbstractHeapType {
             NoExn => sink.push(0x74),
             Cont => sink.push(0x68),
             NoCont => sink.push(0x75),
+            Fiber => sink.push(0x59),
+            NoFiber => sink.push(0x58),
         }
     }
 }
@@ -656,6 +672,16 @@ impl<'a> CoreTypeEncoder<'a> {
         i64::from(ty.0).encode(self.bytes);
     }
 
+    /// Define a fiber type in this subsection
+    pub fn fiber(mut self, ty: &FiberType) {
+        self.encode_fiber(ty)
+    }
+
+    fn encode_fiber(&mut self, ty: &FiberType) {
+        self.bytes.push(0x57);
+        i64::from(ty.0).encode(self.bytes);
+    }
+
     /// Define an explicit subtype in this type section.
     pub fn subtype(mut self, ty: &SubType) {
         self.encode_subtype(ty)
@@ -697,6 +723,7 @@ impl<'a> CoreTypeEncoder<'a> {
             }
             CompositeInnerType::Struct(ty) => self.encode_struct(ty.fields.iter().cloned()),
             CompositeInnerType::Cont(ty) => self.encode_cont(ty),
+            CompositeInnerType::Fiber(ty) => self.encode_fiber(ty),
         }
     }
 

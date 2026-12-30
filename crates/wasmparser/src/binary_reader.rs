@@ -1122,6 +1122,15 @@ impl<'a> BinaryReader<'a> {
             0xe5 => visitor.visit_resume_throw_ref(self.read_var_u32()?, self.read()?),
             0xe6 => visitor.visit_switch(self.read_var_u32()?, self.read_var_u32()?),
 
+            0xe7 => visitor.visit_fiber_new(self.read_var_u32()?, self.read_var_u32()?),
+            0xe8 => visitor.visit_fiber_resume(self.read_var_u32()?, self.read_var_u32()?),
+            0xe9 => visitor.visit_fiber_suspend(self.read_var_u32()?),
+            0xea => visitor.visit_fiber_resume_throw(
+                self.read_var_u32()?,
+                self.read_var_u32()?,
+                self.read_var_u32()?,
+            ),
+
             0xfb => self.visit_0xfb_operator(pos, visitor)?,
             0xfc => self.visit_0xfc_operator(pos, visitor)?,
             0xfd => {

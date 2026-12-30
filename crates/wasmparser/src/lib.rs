@@ -791,6 +791,14 @@ macro_rules! _for_each_operator_group {
                 Switch { cont_type_index: u32, tag_index: u32 } => visit_switch (arity custom)
             }
 
+            // Reified fibers
+            @reified_fibers {
+                FiberNew { fiber_type_index: u32, function_index: u32 } => visit_fiber_new (arity custom)
+                FiberResume { fiber_type_index: u32, relative_depth: u32 } => visit_fiber_resume (arity custom)
+                FiberSuspend { fiber_type_index: u32 } => visit_fiber_suspend (arity custom)
+                FiberResumeThrow { fiber_type_index: u32, tag_index: u32, relative_depth: u32 } => visit_fiber_resume_throw (arity custom)
+            }
+
             @wide_arithmetic {
                 I64Add128 => visit_i64_add128 (arity 4 -> 2)
                 I64Sub128 => visit_i64_sub128 (arity 4 -> 2)
@@ -977,6 +985,7 @@ _for_each_operator_group!(define_for_each_simd_operator);
 /// - `@threads`: [Wasm `threads` proposal]
 /// - `@gc`: [Wasm `gc` proposal]
 /// - `@stack_switching`: [Wasm `stack-switching` proposal]
+/// - `@reified_fibers`: reified-fibers extension of the stack-switching proposal
 /// - `@wide_arithmetic`: [Wasm `wide-arithmetic` proposal]
 /// - `@acquire_release_atomics`: [Wasm `acquire-release-atomics` proposal]
 /// - `@custom_descriptors` : [Wasm `custom-descriptors` proposal]

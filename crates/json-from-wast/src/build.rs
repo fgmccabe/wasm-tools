@@ -552,6 +552,10 @@ fn null_heap_ty(ty: HeapType<'_>) -> Result<crate::CoreConst> {
                     value: Some(ContRef::Null),
                 },
                 NoCont => crate::CoreConst::NullContRef,
+                // The JSON spec-test schema has no representation for fiber
+                // references yet; see `docs/reified-fibers-design.md` in the
+                // wasmtime tree.
+                Fiber | NoFiber => bail!("fiber references are not supported in `ref.null`"),
             }
         }
         _ => bail!("unsupported heap type found in `ref.null`"),

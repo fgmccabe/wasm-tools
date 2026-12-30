@@ -368,6 +368,12 @@ impl From<&ContType<'_>> for wasm_encoder::ContType {
     }
 }
 
+impl From<&FiberType<'_>> for wasm_encoder::FiberType {
+    fn from(at: &FiberType) -> Self {
+        wasm_encoder::FiberType(at.0.into())
+    }
+}
+
 enum RecOrType<'a> {
     Type(&'a Type<'a>),
     Rec(&'a Rec<'a>),
@@ -400,6 +406,7 @@ impl TypeDef<'_> {
                 InnerTypeKind::Struct(st) => Struct(st.into()),
                 InnerTypeKind::Array(at) => Array(at.into()),
                 InnerTypeKind::Cont(ct) => Cont(ct.into()),
+                InnerTypeKind::Fiber(ft) => Fiber(ft.into()),
             },
             shared: self.shared,
             descriptor: self.descriptor.map(|i| i.unwrap_u32()),
@@ -455,6 +462,8 @@ impl From<HeapType<'_>> for wasm_encoder::HeapType {
                     AbstractHeapType::I31 => I31,
                     AbstractHeapType::Cont => Cont,
                     AbstractHeapType::NoCont => NoCont,
+                    AbstractHeapType::Fiber => Fiber,
+                    AbstractHeapType::NoFiber => NoFiber,
                 };
                 Self::Abstract { shared, ty }
             }
@@ -1287,6 +1296,31 @@ pub(crate) mod custom_encoders {
             switch.tag_index.unwrap_u32(),
         );
     }
+
+    pub(crate) fn fiber_new(sink: &mut InstructionSink<'_>, new: &FiberNew<'_>) {
+        sink.fiber_new(
+            new.fiber_type_index.unwrap_u32(),
+            new.function_index.unwrap_u32(),
+        );
+    }
+
+    pub(crate) fn fiber_resume(sink: &mut InstructionSink<'_>, resume: &FiberResume<'_>) {
+        sink.fiber_resume(
+            resume.fiber_type_index.unwrap_u32(),
+            resume.label.unwrap_u32(),
+        );
+    }
+
+    pub(crate) fn fiber_resume_throw(
+        sink: &mut InstructionSink<'_>,
+        resume: &FiberResumeThrow<'_>,
+    ) {
+        sink.fiber_resume_throw(
+            resume.fiber_type_index.unwrap_u32(),
+            resume.tag_index.unwrap_u32(),
+            resume.label.unwrap_u32(),
+        );
+    }
 }
 
 impl From<&Index<'_>> for u32 {
@@ -1665,7 +1699,9 @@ fn find_names<'a>(
                             }
                         }
                     }
-                    InnerTypeKind::Array(_) | InnerTypeKind::Cont(_) => {}
+                    InnerTypeKind::Array(_)
+                    | InnerTypeKind::Cont(_)
+                    | InnerTypeKind::Fiber(_) => {}
                     InnerTypeKind::Struct(ty_struct) => {
                         for (idx, field) in ty_struct.fields.iter().enumerate() {
                             if let Some(name) = get_name(&field.id, &field.name) {

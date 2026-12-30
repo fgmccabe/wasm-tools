@@ -414,6 +414,8 @@ pub mod kw {
     custom_keyword!(code);
     custom_keyword!(cont);
     custom_keyword!(contref);
+    custom_keyword!(fiber);
+    custom_keyword!(fiberref);
     custom_keyword!(component);
     custom_keyword!(data);
     custom_keyword!(declare);
@@ -469,12 +471,14 @@ pub mod kw {
     custom_keyword!(nan_arithmetic = "nan:arithmetic");
     custom_keyword!(nan_canonical = "nan:canonical");
     custom_keyword!(nocont);
+    custom_keyword!(nofiber);
     custom_keyword!(nofunc);
     custom_keyword!(noextern);
     custom_keyword!(noexn);
     custom_keyword!(none);
     custom_keyword!(null);
     custom_keyword!(nullcontref);
+    custom_keyword!(nullfiberref);
     custom_keyword!(nullfuncref);
     custom_keyword!(nullexternref);
     custom_keyword!(nullexnref);

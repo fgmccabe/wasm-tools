@@ -242,7 +242,10 @@ impl<'a> TypeDef<'a> {
                     None
                 }
             }
-            InnerTypeKind::Struct(_) | InnerTypeKind::Array(_) | InnerTypeKind::Cont(_) => None,
+            InnerTypeKind::Struct(_)
+            | InnerTypeKind::Array(_)
+            | InnerTypeKind::Cont(_)
+            | InnerTypeKind::Fiber(_) => None,
         }
     }
 }

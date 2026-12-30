@@ -1087,6 +1087,7 @@ macro_rules! define_visit {
     (mark_live $self:ident $arg:ident argument_index) => {};
     (mark_live $self:ident $arg:ident result_index) => {};
     (mark_live $self:ident $arg:ident cont_type_index) => {};
+    (mark_live $self:ident $arg:ident fiber_type_index) => {};
     (mark_live $self:ident $arg:ident resume_table) => {unimplemented!();};
 }
 

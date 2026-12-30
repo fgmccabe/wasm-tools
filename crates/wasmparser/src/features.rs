@@ -383,6 +383,17 @@ define_wasm_features! {
         ///
         /// [proposal]: https://github.com/WebAssembly/multibyte-array-access
         pub multibyte_array_access: MULTIBYTE_ARRAY_ACCESS(1 << 45) = false;
+
+        /// The reified-fibers extension to the WebAssembly
+        /// [stack-switching proposal][proposal].
+        ///
+        /// Adds the `fiber` composite type, the `fiberref`/`nofiber` heap
+        /// types and the `fiber.new`, `fiber.resume`, `fiber.suspend` and
+        /// `fiber.resume_throw` instructions. Requires `stack_switching`,
+        /// whose runtime substrate it shares.
+        ///
+        /// [proposal]: https://github.com/WebAssembly/stack-switching/blob/main/proposals/stack-switching/design-notes/reified-fibers/Explainer.md
+        pub reified_fibers: REIFIED_FIBERS(1 << 46) = false;
     }
 }
 

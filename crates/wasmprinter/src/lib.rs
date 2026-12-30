@@ -1018,6 +1018,12 @@ impl Printer<'_, '_> {
                 self.end_group()?; // `cont`
                 r
             }
+            CompositeInnerType::Fiber(ty) => {
+                self.start_group("fiber")?;
+                let r = self.print_fiber_type(state, ty)?;
+                self.end_group()?; // `fiber`
+                r
+            }
         };
         if ty.shared {
             self.end_group()?; // `shared`
@@ -1137,6 +1143,12 @@ impl Printer<'_, '_> {
         Ok(0)
     }
 
+    fn print_fiber_type(&mut self, state: &State, ft: &FiberType) -> Result<u32> {
+        self.result.write_str(" ")?;
+        self.print_idx(&state.core.type_names, ft.0.as_module_index().unwrap())?;
+        Ok(0)
+    }
+
     fn print_sub_type(&mut self, state: &State, ty: &SubType) -> Result<u32> {
         self.result.write_str(" ")?;
         if ty.is_final {
@@ -1238,6 +1250,8 @@ impl Printer<'_, '_> {
                     NoExn => self.print_type_keyword("noexn")?,
                     Cont => self.print_type_keyword("cont")?,
                     NoCont => self.print_type_keyword("nocont")?,
+                    Fiber => self.print_type_keyword("fiber")?,
+                    NoFiber => self.print_type_keyword("nofiber")?,
                 }
                 if shared {
                     self.end_group()?;

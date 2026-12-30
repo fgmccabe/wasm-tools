@@ -135,6 +135,13 @@ impl<'a> Matches for WithRecGroup<&'a CompositeType> {
                 WithRecGroup::map(b, |_| cb),
             ),
             (Cont(_), _) => false,
+
+            (Fiber(fa), Fiber(fb)) => Matches::matches(
+                types,
+                WithRecGroup::map(a, |_| fa),
+                WithRecGroup::map(b, |_| fb),
+            ),
+            (Fiber(_), _) => false,
         }
     }
 }
@@ -291,6 +298,27 @@ impl<'a> Matches for WithRecGroup<&'a ContType> {
                         RefType::concrete(false, *ca),
                         Some(WithRecGroup::rec_group(a)),
                         RefType::concrete(false, *cb),
+                        Some(WithRecGroup::rec_group(b)),
+                    )
+            }
+        }
+    }
+}
+
+impl<'a> Matches for WithRecGroup<&'a crate::FiberType> {
+    fn matches(types: &TypeList, a: Self, b: Self) -> bool {
+        // Mirrors V8's `ValidFiberSubtypeDefinition`: covariant in the
+        // underlying signature. See the note in `docs/reified-fibers-design.md`
+        // sec. 3.3 of the wasmtime tree -- covariance in both params and
+        // results is only sound here because `fiber.resume`/`fiber.suspend`
+        // re-check against the static `$F` immediate.
+        match (*a, *b) {
+            (crate::FiberType(fa), crate::FiberType(fb)) => {
+                fa == fb
+                    || types.reftype_is_subtype_impl(
+                        RefType::concrete(false, *fa),
+                        Some(WithRecGroup::rec_group(a)),
+                        RefType::concrete(false, *fb),
                         Some(WithRecGroup::rec_group(b)),
                     )
             }

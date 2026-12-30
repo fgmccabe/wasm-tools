@@ -1,0 +1,37 @@
+(module
+  (type $sig (;0;) (func (param i32) (result i32)))
+  (type $F (;1;) (fiber $sig))
+  (type (;2;) (func (param i32)))
+  (type (;3;) (func (param (ref $F) i32 i32) (result i32)))
+  (type (;4;) (func (result i32)))
+  (tag $e (;0;) (type 2) (param i32))
+  (export "resume" (func 1))
+  (export "throw" (func 2))
+  (func $gen (;0;) (type 3) (param $self (ref $F)) (param $start i32) (param $arg i32) (result i32)
+    (drop
+      (fiber.suspend $F
+        (local.get $start)
+        (local.get $self)))
+    (i32.const -1)
+  )
+  (func (;1;) (type 4) (result i32)
+    (local $f (ref null $F))
+    (local.set $f
+      (fiber.new $F $gen
+        (i32.const 0)))
+    (block $s (result i32)
+      (fiber.resume $F $s
+        (local.get $f)
+        (i32.const 7)))
+  )
+  (func (;2;) (type 4) (result i32)
+    (local $f (ref null $F))
+    (local.set $f
+      (fiber.new $F $gen
+        (i32.const 0)))
+    (block $s (result i32)
+      (fiber.resume_throw $F $e $s
+        (local.get $f)
+        (i32.const 99)))
+  )
+)

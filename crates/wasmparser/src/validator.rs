@@ -338,6 +338,13 @@ impl WasmFeatures {
                         "continuation refs not supported without the stack switching feature",
                         offset,
                     ),
+
+                    // These types were added by the reified-fibers extension.
+                    (Fiber | NoFiber, _) => require_feature::reified_fibers(
+                        *self,
+                        "fiber refs not supported without the reified fibers feature",
+                        offset,
+                    ),
                 }
             }
         }

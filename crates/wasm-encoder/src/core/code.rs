@@ -1371,6 +1371,22 @@ pub enum Instruction<'a> {
         tag_index: u32,
     },
 
+    // Reified fibers
+    FiberNew {
+        fiber_type_index: u32,
+        function_index: u32,
+    },
+    FiberResume {
+        fiber_type_index: u32,
+        relative_depth: u32,
+    },
+    FiberSuspend(u32),
+    FiberResumeThrow {
+        fiber_type_index: u32,
+        tag_index: u32,
+        relative_depth: u32,
+    },
+
     // Wide Arithmetic
     I64Add128,
     I64Sub128,
@@ -2225,6 +2241,20 @@ impl Encode for Instruction<'_> {
                 cont_type_index,
                 tag_index,
             } => sink.switch(cont_type_index, tag_index),
+            Instruction::FiberNew {
+                fiber_type_index,
+                function_index,
+            } => sink.fiber_new(fiber_type_index, function_index),
+            Instruction::FiberResume {
+                fiber_type_index,
+                relative_depth,
+            } => sink.fiber_resume(fiber_type_index, relative_depth),
+            Instruction::FiberSuspend(fiber_type_index) => sink.fiber_suspend(fiber_type_index),
+            Instruction::FiberResumeThrow {
+                fiber_type_index,
+                tag_index,
+                relative_depth,
+            } => sink.fiber_resume_throw(fiber_type_index, tag_index, relative_depth),
             Instruction::I64Add128 => sink.i64_add128(),
             Instruction::I64Sub128 => sink.i64_sub128(),
             Instruction::I64MulWideS => sink.i64_mul_wide_s(),

@@ -1,0 +1,22 @@
+(module
+  (type $sig (;0;) (func (param i32) (result i32)))
+  (type $F (;1;) (fiber $sig))
+  (type (;2;) (func (param i32)))
+  (type (;3;) (func (param (ref $F) i32) (result i32)))
+  (type (;4;) (func (result i32)))
+  (tag $e (;0;) (type 2) (param i32))
+  (export "throw" (func 1))
+  (func $g (;0;) (type 3) (param (ref $F) i32) (result i32)
+    i32.const 0
+  )
+  (func (;1;) (type 4) (result i32)
+    (local $f (ref null $F))
+    fiber.new $F $g
+    local.set $f
+    block $s (result i32)
+      local.get $f
+      i32.const 99
+      fiber.resume_throw $F $e $s
+    end
+  )
+)

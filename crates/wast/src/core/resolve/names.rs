@@ -65,7 +65,10 @@ impl<'a> Resolver<'a> {
                 }
             }
 
-            InnerTypeKind::Array(_) | InnerTypeKind::Func(_) | InnerTypeKind::Cont(_) => {}
+            InnerTypeKind::Array(_)
+            | InnerTypeKind::Func(_)
+            | InnerTypeKind::Cont(_)
+            | InnerTypeKind::Fiber(_) => {}
         }
 
         // Record function signatures as we see them to so we can
@@ -682,6 +685,22 @@ impl<'a, 'b> ExprResolver<'a, 'b> {
             I::cont_new(ty) => {
                 self.resolver.resolve(ty, Ns::Type)?;
             }
+            I::fiber_new(n) => {
+                self.resolver.resolve(&mut n.fiber_type_index, Ns::Type)?;
+                self.resolver.resolve(&mut n.function_index, Ns::Func)?;
+            }
+            I::fiber_resume(r) => {
+                self.resolver.resolve(&mut r.fiber_type_index, Ns::Type)?;
+                self.resolve_label(&mut r.label)?;
+            }
+            I::fiber_suspend(ty) => {
+                self.resolver.resolve(ty, Ns::Type)?;
+            }
+            I::fiber_resume_throw(rt) => {
+                self.resolver.resolve(&mut rt.fiber_type_index, Ns::Type)?;
+                self.resolver.resolve(&mut rt.tag_index, Ns::Tag)?;
+                self.resolve_label(&mut rt.label)?;
+            }
             I::cont_bind(cb) => {
                 self.resolver.resolve(&mut cb.argument_index, Ns::Type)?;
                 self.resolver.resolve(&mut cb.result_index, Ns::Type)?;
@@ -884,6 +903,10 @@ pub(crate) trait ResolveCoreType<'a> {
             InnerTypeKind::Array(array) => self.resolve_storagetype(&mut array.ty),
             InnerTypeKind::Cont(cont) => {
                 self.resolve_type_name(&mut cont.0)?;
+                Ok(())
+            }
+            InnerTypeKind::Fiber(fiber) => {
+                self.resolve_type_name(&mut fiber.0)?;
                 Ok(())
             }
         }

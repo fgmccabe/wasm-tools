@@ -86,6 +86,11 @@ impl<T: WasmModuleResources> ModuleArity for FuncValidator<T> {
         Some(self.resources.sub_type_at_id(id).unwrap_func())
     }
 
+    fn func_type_of_fiber_type(&self, fiber_ty: &crate::FiberType) -> Option<&crate::FuncType> {
+        let id = fiber_ty.0.as_core_type_id()?;
+        Some(self.resources.sub_type_at_id(id).unwrap_func())
+    }
+
     fn sub_type_of_ref_type(&self, rt: &crate::RefType) -> Option<&crate::SubType> {
         let id = rt.type_index()?.as_core_type_id()?;
         Some(self.resources.sub_type_at_id(id))

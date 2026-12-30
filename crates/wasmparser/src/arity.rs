@@ -15,8 +15,8 @@
 
 use crate::prelude::*;
 use crate::{
-    BlockType, BrTable, CompositeInnerType, ContType, FrameKind, FuncType, Operator, RefType,
-    ResumeTable, SubType, TryTable, ValType,
+    BlockType, BrTable, CompositeInnerType, ContType, FiberType, FrameKind, FuncType, Operator,
+    RefType, ResumeTable, SubType, TryTable, ValType,
 };
 
 /// To compute the arity (param and result counts) of "variable-arity"
@@ -35,6 +35,9 @@ pub trait ModuleArity {
 
     /// Function type for a given continuation type
     fn func_type_of_cont_type(&self, c: &ContType) -> Option<&FuncType>;
+
+    /// Function type of the given fiber type
+    fn func_type_of_fiber_type(&self, f: &FiberType) -> Option<&FuncType>;
 
     /// Sub type for a given reference type
     fn sub_type_of_ref_type(&self, rt: &RefType) -> Option<&SubType>;
@@ -55,6 +58,10 @@ pub trait ModuleArity {
             CompositeInnerType::Array(_) => None,
             CompositeInnerType::Cont(c) => {
                 let f = self.func_type_of_cont_type(c)?;
+                Some((f.params().len() as u32, f.results().len() as u32))
+            }
+            CompositeInnerType::Fiber(fi) => {
+                let f = self.func_type_of_fiber_type(fi)?;
                 Some((f.params().len() as u32, f.results().len() as u32))
             }
         }
@@ -315,6 +322,39 @@ fn visit_switch(module: &dyn ModuleArity, cont: u32, _tag: u32) -> Option<(u32, 
     let (cont_params, _) =
         module.sub_type_arity(module.sub_type_of_ref_type(&last_param.as_reference_type()?)?)?;
     Some((params, cont_params))
+}
+
+fn visit_fiber_new(module: &dyn ModuleArity, fiber: u32, func: u32) -> Option<(u32, u32)> {
+    // The entry function is `[(ref $F) tp* t1*] -> [t2*]`; `fiber.new` pops
+    // only the prefix arguments `tp*` and pushes the fiber reference.
+    let func_ty_idx = module.type_index_of_function(func)?;
+    let (func_params, _) = module.sub_type_arity(module.sub_type_at(func_ty_idx)?)?;
+    let (resume_params, _) = module.sub_type_arity(module.sub_type_at(fiber)?)?;
+    Some((func_params.checked_sub(1 + resume_params)?, 1))
+}
+
+fn visit_fiber_resume(module: &dyn ModuleArity, fiber: u32, _depth: u32) -> Option<(u32, u32)> {
+    // in: [(ref null $F) t1*], out: [t2*]
+    let (params, results) = module.sub_type_arity(module.sub_type_at(fiber)?)?;
+    Some((params + 1, results))
+}
+
+fn visit_fiber_suspend(module: &dyn ModuleArity, fiber: u32) -> Option<(u32, u32)> {
+    // in: [t2* (ref null $F)], out: [t1*]
+    let (params, results) = module.sub_type_arity(module.sub_type_at(fiber)?)?;
+    Some((results + 1, params))
+}
+
+fn visit_fiber_resume_throw(
+    module: &dyn ModuleArity,
+    fiber: u32,
+    tag: u32,
+    _depth: u32,
+) -> Option<(u32, u32)> {
+    // in: [(ref null $F) tag-params*], out: [t2*]
+    let (tag_params, _) = module.tag_type_arity(tag)?;
+    let (_, results) = module.sub_type_arity(module.sub_type_at(fiber)?)?;
+    Some((tag_params + 1, results))
 }
 
 fn visit_br_on_cast_desc_eq(
